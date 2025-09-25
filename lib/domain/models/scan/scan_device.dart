@@ -1,4 +1,4 @@
-import '/domain/models/device/ble_device.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 class ScanDevice {
   final int? id;
@@ -28,6 +28,7 @@ class ScanDevice {
   factory ScanDevice.fromBleDevice({
     required BleDevice device,
     required DateTime timestamp,
+    required int rssi,
   }) {
     return ScanDevice(
       timestamp: timestamp,

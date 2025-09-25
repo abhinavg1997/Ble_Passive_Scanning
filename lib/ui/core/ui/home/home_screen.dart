@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:ble_passive_sensing/ui/core/ui/scan/widgets/scan_results_widget.dart';
 import 'package:ble_passive_sensing/ui/core/ui/scan/view_models/scan_view_model.dart';
-import 'package:ble_passive_sensing/ui/core/ui/analytics/widgets/analytics_widget.dart';
+import 'package:ble_passive_sensing/ui/core/ui/analytics/widgets/analytics_page.dart';
+import 'package:ble_passive_sensing/ui/core/ui/analytics/view_models/analytics_viewmodel.dart';
 import 'package:ble_passive_sensing/ui/core/ui/setting/widgets/settings_widget.dart';
 import 'package:ble_passive_sensing/data/services/ble_service.dart';
+import 'package:ble_passive_sensing/data/services/sqlite_service.dart';
 import 'package:ble_passive_sensing/data/repositories/ble_repository.dart';
+import 'package:ble_passive_sensing/data/repositories/scan_repository.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -15,33 +18,71 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  bool _isInitialized = false;
+  String? _initError;
 
   // Initialize dependencies
   late final BleService _bleService;
   late final BleRepository _bleRepository;
   late final ScanViewModel _scanViewModel;
+  late final SqliteService _sqliteService;
+  late final ScanRepository _scanRepository;
+  late final AnalyticsViewModel _analyticsViewModel;
 
-  //TODO: Implement splash screen for loading services
   @override
   void initState() {
     super.initState();
-    // Dependency injection
-    _bleService = BleService();
-    _bleRepository = BleRepository(_bleService);
-    _scanViewModel = ScanViewModel(_bleRepository);
+    _initializeServices();
+  }
+
+  Future<void> _initializeServices() async {
+    try {
+      // Initialize BLE services
+      _bleService = BleService();
+      _bleRepository = BleRepository(_bleService);
+      _scanViewModel = ScanViewModel(_bleRepository);
+
+      // Initialize SQLite services
+      _sqliteService = SqliteService.instance;
+      await _sqliteService.database;
+
+      // Initialize repositories
+      _scanRepository = ScanRepository();
+
+      // Initialize view models
+      _analyticsViewModel = AnalyticsViewModel();
+
+      // Link ScanViewModel with ScanRepository for saving data
+      _scanViewModel.setScanRepository(_scanRepository);
+
+      setState(() {
+        _isInitialized = true;
+      });
+    } catch (e) {
+      setState(() {
+        _initError = e.toString();
+        _isInitialized = true;
+      });
+      debugPrint('Error initializing services: $e');
+    }
   }
 
   @override
   void dispose() {
     _scanViewModel.dispose();
+    _analyticsViewModel.dispose();
+    _sqliteService.close(); // Close database connection
     super.dispose();
   }
 
-  // Pages for navigation
-  late final List<Widget> _pages = [
+  // Pages for navigation - now using late initialization after services are ready
+  List<Widget> get _pages => [
     ScanResultsWidget(viewModel: _scanViewModel),
-    AnalyticsWidget(scanViewModel: _scanViewModel),
-    const SettingsWidget(),
+    AnalyticsPage(),
+    SettingsWidget(
+      scanRepository:
+          _scanRepository, // Pass repository for settings like reset data
+    ),
   ];
 
   // Titles for app bar
@@ -49,6 +90,61 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Show loading screen while initializing
+    if (!_isInitialized) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Initializing services...'),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Show error screen if initialization failed
+    if (_initError != null) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 64, color: Colors.red),
+                SizedBox(height: 16),
+                Text(
+                  'Failed to initialize app',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  _initError!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey),
+                ),
+                SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      _isInitialized = false;
+                      _initError = null;
+                    });
+                    _initializeServices();
+                  },
+                  child: Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_selectedIndex]),

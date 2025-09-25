@@ -27,7 +27,7 @@ class ScanSession {
         map['timestamp'],
       ), // Parse string back to DateTime
       deviceCount: map['deviceCount'],
-      averageRssi: map['averageRssi'].toDouble(), // Ensure it's a double
+      averageRssi: map['averageRssi'].toDouble(),
     );
   }
 }

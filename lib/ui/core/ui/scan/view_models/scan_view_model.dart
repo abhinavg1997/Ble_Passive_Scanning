@@ -4,14 +4,17 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:universal_ble/universal_ble.dart';
 import 'package:ble_passive_sensing/data/repositories/ble_repository.dart';
 import 'package:ble_passive_sensing/data/services/permission_service.dart';
+import 'package:ble_passive_sensing/data/repositories/scan_repository.dart';
 
 class ScanViewModel extends ChangeNotifier {
   final BleRepository _bleRepository;
   StreamSubscription<BleDevice>? _scanSubscription;
+  ScanRepository? _scanRepository;
 
   final List<BleDevice> _devices = [];
   bool _isScanning = false;
   String? _errorMessage;
+  bool _isSaving = false;
 
   /// Constructor with dependency injection
   ScanViewModel(this._bleRepository);
@@ -24,6 +27,13 @@ class ScanViewModel extends ChangeNotifier {
 
   /// Error message if any
   String? get errorMessage => _errorMessage;
+
+  /// Whether scan results are being saved
+  bool get isSaving => _isSaving;
+
+  void setScanRepository(ScanRepository repository) {
+    _scanRepository = repository;
+  }
 
   /// Starts BLE scanning with permission check and default 10 second timeout
   Future<void> startScan({Duration? timeout, ScanFilter? scanFilter}) async {
@@ -120,8 +130,53 @@ class ScanViewModel extends ChangeNotifier {
       await _bleRepository.stopScanning();
       _scanSubscription?.cancel();
       _scanSubscription = null;
+
+      await _saveScanResults();
     } finally {
       _isScanning = false;
+      notifyListeners();
+    }
+  }
+
+  /// Save scan results to the database
+  Future<void> _saveScanResults() async {
+    if (_scanRepository == null) {
+      debugPrint('ScanViewModel: ScanRepository not set, skipping save');
+      return;
+    }
+
+    if (_devices.isEmpty) {
+      debugPrint('ScanViewModel: No devices to save');
+      return;
+    }
+
+    try {
+      _isSaving = true;
+      notifyListeners();
+
+      // Filter out devices with null RSSI (shouldn't happen based on your requirement)
+      // final devicesToSave = _devices.where((device) => device.rssi != null).toList();
+
+      if (_devices.isEmpty) {
+        debugPrint('ScanViewModel: No devices with valid RSSI to save');
+        return;
+      }
+
+      // Save to database
+      await _scanRepository!.saveScan(_devices);
+
+      debugPrint(
+        'ScanViewModel: Successfully saved ${_devices.length} devices to database',
+      );
+
+      // Optional: Show success message
+      // _showSaveSuccess(_devices.length);
+    } catch (e) {
+      debugPrint('ScanViewModel: Error saving scan results: $e');
+      _errorMessage = 'Failed to save scan results: ${e.toString()}';
+      notifyListeners();
+    } finally {
+      _isSaving = false;
       notifyListeners();
     }
   }
