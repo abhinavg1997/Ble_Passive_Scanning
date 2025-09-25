@@ -45,5 +45,10 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Discover Bluetooth devices</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Discover Bluetooth devices</string>
+
 </dict>
 </plist>
